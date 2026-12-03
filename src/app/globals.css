@@ -1579,23 +1579,25 @@ span.favourite-star {
 
 /* The logo (src/components/Logo.tsx) */
 .logo {
-  font-family: var(--font-heading);
-  font-size: 1.45rem;
-  font-weight: 600;
-  line-height: 1.2;
-  color: var(--color-primary); /* Deep Teal (large text, so it reads clearly) */
+  display: block;
+  flex-shrink: 0;
   text-decoration: none;
+  border-radius: 4px;
 }
 
-.logo:hover {
-  color: var(--color-primary-dark);
-}
-
-/* Used if the logo becomes an image: sets its height, keeps its shape */
+/* The logo's height sets its size; the width follows its shape.
+   Phones: 40px tall (about 210px wide). Larger screens: 48px tall. */
 .logo img {
   display: block;
   height: 2.5rem;
   width: auto;
+  max-width: 100%;
+}
+
+@media (min-width: 640px) {
+  .logo img {
+    height: 3rem;
+  }
 }
 
 .site-nav ul {

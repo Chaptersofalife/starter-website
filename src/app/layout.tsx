@@ -20,6 +20,14 @@ export const metadata: Metadata = {
     template: `%s · ${businessName}`,
   },
   description: "Personalised memorial books.",
+  // How a shared link looks on WhatsApp, Facebook and similar. The picture is
+  // src/app/opengraph-image.png (the logo on Deep Teal), added automatically.
+  openGraph: {
+    type: "website",
+    siteName: businessName,
+    locale: "en_GB",
+  },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {
