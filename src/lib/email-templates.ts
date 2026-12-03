@@ -3,6 +3,13 @@
 // site's style files, so the colours are written here directly.
 // Each email has an HTML version and a plain-text version.
 
+import { siteUrl } from "./site";
+
+/** The logo at the top of every email: a PNG (email apps can't show SVG),
+ *  made at twice the shown size so it's sharp on phones. Always loaded from
+ *  the live site, so it shows wherever the email is opened. */
+const emailLogoUrl = `${siteUrl}/email-logo.png`;
+
 const c = {
   ivory: "#f8f6f1", // page background
   ink: "#2f3e46", // body text (Charcoal Blue)
@@ -44,7 +51,7 @@ function layout(title: string, body: string, footer: string) {
 <div style="margin:0;padding:32px 16px;background:${c.ivory};">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:${c.white};border:1px solid ${c.border};border-radius:6px;">
     <tr><td style="padding:36px 32px 32px;font-family:Literata,Georgia,'Times New Roman',serif;font-size:16px;line-height:1.6;color:${c.ink};">
-      <p style="margin:0 0 24px;font-family:Literata,Georgia,'Times New Roman',serif;font-size:22px;font-weight:600;color:${c.sage};">Chapters of a Life</p>
+      <p style="margin:0 0 24px;"><img src="${emailLogoUrl}" width="260" height="49" alt="Chapters of a Life" style="display:block;width:260px;max-width:100%;height:auto;border:0;font-family:Literata,Georgia,'Times New Roman',serif;font-size:22px;font-weight:600;color:${c.sage};"></p>
       ${body}
       <hr style="border:0;border-top:1px solid ${c.gold};width:56px;margin:28px 0 20px;text-align:left;">
       <p style="margin:0;font-size:13px;line-height:1.6;color:${c.stone};">${footer}</p>

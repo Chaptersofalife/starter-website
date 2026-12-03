@@ -10,7 +10,7 @@
   - Colours: change the hex codes below (e.g. #556b58).
   - Fonts: choose WHICH fonts in src/theme/fonts.ts. The lines further down
     here only give each font a backup, in case it hasn't loaded yet.
-  - Logo: src/components/Logo.tsx
+  - Logo: src/components/Logo.tsx (files in public/: logo-teal.svg, logo-ivory.svg)
   - The colour of the phone's browser bar: src/theme/fonts.ts (browserBarColour)
 
   Tip: when you change a colour, keep text readable. Text on a background
