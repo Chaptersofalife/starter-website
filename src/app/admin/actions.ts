@@ -13,6 +13,9 @@ import { contactEmail, siteUrl } from "@/lib/site";
 import { bookStyle } from "@/lib/book-styles";
 import { isBookId, lifeDates } from "@/lib/books";
 import { MAX_PREVIEW_BYTES, addressLines, adminStatusChoices, previewableStatuses } from "@/lib/orders";
+import { checkOrderForm, type OrderFormState } from "@/lib/order-form";
+import { orderReference, sendOrderEmails } from "@/lib/order-payments";
+import { revalidatePath } from "next/cache";
 import { mimeToExtension, printWarning, type PhotoMime } from "@/lib/photos";
 import { signedDownloadUrl } from "@/lib/photos-server";
 import { PHOTO_BUCKET, getAdminClient } from "@/lib/supabase/admin";
@@ -240,6 +243,76 @@ export async function adminSendTestEmails(bookId: string): Promise<{ ok: boolean
 // ---------------------------------------------------------------------------
 // Orders (admin)
 // ---------------------------------------------------------------------------
+
+/**
+ * Creates a complimentary order for a book (admins only): £0, no Stripe,
+ * straight to "Paid – being designed", and the organiser gets the usual
+ * order confirmation (worded as complimentary).
+ */
+export async function adminCreateComplimentaryOrder(
+  bookId: string,
+  _prev: OrderFormState,
+  formData: FormData,
+): Promise<OrderFormState> {
+  if (!(await getAdmin())) return { error: "Only admins can do this." };
+  const checked = checkOrderForm(formData);
+  if (!checked.ok) return checked.state;
+  const { values } = checked;
+  const { extraCopies, pages, address } = checked.order;
+  if (!isBookId(bookId)) return { values, error: "We couldn't find this book." };
+  const admin = getAdminClient();
+  if (!admin) return { values, error: "SUPABASE_SECRET_KEY is missing." };
+
+  const { data: book } = await admin.from("books").select("id, full_name, organiser_id").eq("id", bookId).maybeSingle();
+  if (!book) return { values, error: "We couldn't find this book." };
+  const { data: organiser } = await admin.auth.admin.getUserById(book.organiser_id);
+  const organiserEmail = organiser?.user?.email;
+  if (!organiserEmail) return { values, error: "We couldn't find the organiser's email address." };
+
+  const now = new Date().toISOString();
+  const { data: order, error } = await admin
+    .from("orders")
+    .insert({
+      book_id: book.id,
+      organiser_id: book.organiser_id,
+      organiser_email: organiserEmail,
+      book_name: book.full_name,
+      extra_copies: extraCopies,
+      total_copies: extraCopies + 1,
+      page_count: pages,
+      amount_pence: 0,
+      delivery_pence: 0,
+      currency: "gbp",
+      complimentary: true,
+      status: "paid",
+      paid_at: now,
+      status_changed_at: now,
+      ...address,
+    })
+    .select("id")
+    .single();
+  if (error || !order) {
+    console.error("Saving complimentary order failed:", error?.code, error?.message);
+    return {
+      values,
+      error:
+        error?.code === "42703" || error?.code === "PGRST204" || error?.code === "23514"
+          ? "The order couldn't be saved. Has the database update (complimentary orders) been run in Supabase?"
+          : "Sorry, the order couldn't be saved. Please try again.",
+    };
+  }
+
+  const emailed = await sendOrderEmails(order.id);
+  revalidatePath("/admin/orders");
+  revalidatePath(`/admin/books/${book.id}`);
+  return {
+    success: `Complimentary order ${orderReference(order.id)} created and marked "Paid – being designed". ${
+      emailed.sent
+        ? `${organiserEmail} has been sent the order confirmation.`
+        : "The order is saved, but the confirmation email to the organiser couldn't be sent."
+    }`,
+  };
+}
 
 /** Changes an order's status (admins only). Dispatched needs tracking details. */
 export async function adminSetOrderStatus(

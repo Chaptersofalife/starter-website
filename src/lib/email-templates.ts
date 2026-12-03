@@ -267,6 +267,8 @@ type OrderEmailDetails = {
   /** The book style's name, e.g. "Evergreen" */
   styleName?: string;
   amount: string;
+  /** Free of charge (created by the admin, not paid through Stripe). */
+  complimentary?: boolean;
   address: string[];
   paidOn: string;
 };
@@ -280,8 +282,10 @@ function orderTable(d: OrderEmailDetails) {
     row("Pages", `${d.pages}, A4 hardback`),
     ...(d.styleName ? [row("Style", esc(d.styleName))] : []),
     row("Copies", `${d.totalCopies}${d.extraCopies > 0 ? ` (1 + ${d.extraCopies} extra)` : ""}`),
-    row("Delivery", `UK tracked delivery, ${esc(d.delivery)}`),
-    row("Paid", `${esc(d.amount)} in total, on ${esc(d.paidOn)}`),
+    row("Delivery", d.complimentary ? "UK tracked delivery" : `UK tracked delivery, ${esc(d.delivery)}`),
+    d.complimentary
+      ? row("Cost", `Complimentary, no charge (ordered on ${esc(d.paidOn)})`)
+      : row("Paid", `${esc(d.amount)} in total, on ${esc(d.paidOn)}`),
     row("Delivering to", d.address.map(esc).join("<br>")),
   ].join("")}</table>`;
 }
@@ -293,8 +297,10 @@ function orderText(d: OrderEmailDetails) {
     `Pages: ${d.pages}, A4 hardback`,
     ...(d.styleName ? [`Style: ${d.styleName}`] : []),
     `Copies: ${d.totalCopies}${d.extraCopies > 0 ? ` (1 + ${d.extraCopies} extra)` : ""}`,
-    `Delivery: UK tracked delivery, ${d.delivery}`,
-    `Paid: ${d.amount} in total, on ${d.paidOn}`,
+    d.complimentary ? "Delivery: UK tracked delivery" : `Delivery: UK tracked delivery, ${d.delivery}`,
+    d.complimentary
+      ? `Cost: Complimentary, no charge (ordered on ${d.paidOn})`
+      : `Paid: ${d.amount} in total, on ${d.paidOn}`,
     "Delivering to:",
     ...d.address.map((l) => `  ${l}`),
   ].join("\n");
@@ -310,7 +316,9 @@ export function orderConfirmationEmail(
       h1("Thank you for your order"),
       p(`Dear ${esc(d.organiserFirstName)},`),
       p(
-        `Thank you for trusting us with ${esc(d.bookName)}&rsquo;s book. We&rsquo;ve received your payment, and we&rsquo;ll now begin designing the pages with care.`,
+        d.complimentary
+          ? `Thank you for trusting us with ${esc(d.bookName)}&rsquo;s book. We&rsquo;re pleased to make this book for you free of charge, so there&rsquo;s nothing to pay. We&rsquo;ll now begin designing the pages with care.`
+          : `Thank you for trusting us with ${esc(d.bookName)}&rsquo;s book. We&rsquo;ve received your payment, and we&rsquo;ll now begin designing the pages with care.`,
       ),
       orderTable(d),
       `<h2 style="margin:24px 0 8px;font-family:Literata,Georgia,'Times New Roman',serif;font-size:20px;font-weight:normal;color:${c.heading};">What happens next</h2>`,
@@ -328,7 +336,9 @@ export function orderConfirmationEmail(
   const text = [
     `Dear ${d.organiserFirstName},`,
     "",
-    `Thank you for trusting us with ${d.bookName}'s book. We've received your payment, and we'll now begin designing the pages with care.`,
+    d.complimentary
+      ? `Thank you for trusting us with ${d.bookName}'s book. We're pleased to make this book for you free of charge, so there's nothing to pay. We'll now begin designing the pages with care.`
+      : `Thank you for trusting us with ${d.bookName}'s book. We've received your payment, and we'll now begin designing the pages with care.`,
     "",
     orderText(d),
     "",

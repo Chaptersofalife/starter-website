@@ -156,7 +156,7 @@ async function BookDetails({ id, status, show }: { id: string; status: string; s
       .order("created_at", { ascending: false }),
     supabase
       .from("orders")
-      .select("id, status, total_copies, amount_pence, paid_at, created_at, tracking_number, tracking_url")
+      .select("*")
       .eq("book_id", id)
       .in("status", paidStatuses)
       .order("created_at", { ascending: false })
@@ -166,6 +166,7 @@ async function BookDetails({ id, status, show }: { id: string; status: string; s
           status: OrderStatus;
           total_copies: number;
           amount_pence: number;
+          complimentary?: boolean | null;
           paid_at: string | null;
           created_at: string;
           tracking_number: string | null;
@@ -316,7 +317,8 @@ async function BookDetails({ id, status, show }: { id: string; status: string; s
                 <li key={o.id} className={styles.orderItem}>
                   <span className={o.status === "refunded" ? "closed-label" : "open-label"}>{orderStatusLabels[o.status]}</span>
                   <span>
-                    {o.total_copies} {o.total_copies === 1 ? "copy" : "copies"} · {formatPounds(o.amount_pence)} · ordered{" "}
+                    {o.total_copies} {o.total_copies === 1 ? "copy" : "copies"} ·{" "}
+                    {o.complimentary ? "Complimentary" : formatPounds(o.amount_pence)} · ordered{" "}
                     {formatDayUK(o.paid_at ?? o.created_at)}
                   </span>
                   {o.status === "preview_sent" && (
