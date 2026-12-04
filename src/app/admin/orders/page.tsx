@@ -30,6 +30,8 @@ type Order = {
   page_count: number;
   delivery_pence: number;
   amount_pence: number;
+  /** Free order created by the admin (£0, no Stripe). Not counted as revenue. */
+  complimentary: boolean | null;
   delivery_name: string;
   address_line1: string;
   address_line2: string | null;
@@ -103,7 +105,11 @@ async function Orders({ showAll }: { showAll: boolean }) {
     : { data: [] as { id: string; book_style: string }[] };
   const styleOf = (bookId: string | null) => (bookRows ?? []).find((b) => b.id === bookId)?.book_style ?? null;
 
-  const paidTotal = orders.filter((o) => paidStatuses.includes(o.status) && o.status !== "refunded").reduce((n, o) => n + o.amount_pence, 0);
+  // Revenue: paid orders only. Refunds and complimentary orders are left out.
+  const live = orders.filter((o) => paidStatuses.includes(o.status));
+  const sold = live.filter((o) => !o.complimentary);
+  const complimentaryCount = live.filter((o) => o.complimentary).length;
+  const revenue = sold.filter((o) => o.status !== "refunded").reduce((n, o) => n + o.amount_pence, 0);
 
   return (
     <>
@@ -120,7 +126,11 @@ async function Orders({ showAll }: { showAll: boolean }) {
           </>
         ) : (
           <>
-            Showing paid orders ({orders.length}, {formatPounds(paidTotal)} excluding refunds).{" "}
+            Showing {sold.length} paid {sold.length === 1 ? "order" : "orders"} ({formatPounds(revenue)} revenue, excluding
+            refunds)
+            {complimentaryCount > 0 &&
+              ` and ${complimentaryCount} complimentary ${complimentaryCount === 1 ? "order" : "orders"} (not counted as revenue)`}
+            .{" "}
             <Link href="/admin/orders?show=all">Include unpaid and abandoned checkouts</Link>
           </>
         )}
@@ -142,6 +152,12 @@ async function Orders({ showAll }: { showAll: boolean }) {
                 <div className="review-who">
                   <p className="review-name">
                     {o.book_id ? <Link href={`/admin/books/${o.book_id}`}>{o.book_name}</Link> : o.book_name}
+                    {o.complimentary && (
+                      <>
+                        {" "}
+                        <span className="comp-label">Complimentary</span>
+                      </>
+                    )}
                   </p>
                   <p className="review-meta">
                     {orderReference(o.id)} · {formatDay(o.paid_at ?? o.created_at)} ·{" "}
@@ -163,7 +179,9 @@ async function Orders({ showAll }: { showAll: boolean }) {
                     {o.page_count} pages · {o.total_copies} {o.total_copies === 1 ? "copy" : "copies"}
                     {o.extra_copies > 0 ? ` (1 + ${o.extra_copies} extra)` : ""}
                     <span className="address-line">
-                      {formatPounds(o.amount_pence)} paid, including {formatPounds(o.delivery_pence)} UK tracked delivery
+                      {o.complimentary
+                        ? "Complimentary: £0, no charge (not counted as revenue)"
+                        : `${formatPounds(o.amount_pence)} paid, including ${formatPounds(o.delivery_pence)} UK tracked delivery`}
                     </span>
                     {styleOf(o.book_id) && (
                       <span className="address-line">Style: {bookStyle(styleOf(o.book_id)).name}</span>

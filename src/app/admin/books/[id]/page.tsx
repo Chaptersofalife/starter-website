@@ -5,7 +5,13 @@ import { connection } from "next/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { adminDownloadUrl, adminSendTestEmails, getLayoutPackage } from "@/app/admin/actions";
+import {
+  adminCreateComplimentaryOrder,
+  adminDownloadUrl,
+  adminSendTestEmails,
+  getLayoutPackage,
+} from "@/app/admin/actions";
+import ComplimentaryOrderForm from "@/components/admin/ComplimentaryOrderForm";
 import LayoutDownload from "@/components/admin/LayoutDownload";
 import BookCover from "@/components/books/BookCover";
 import { bookStyle } from "@/lib/book-styles";
@@ -14,6 +20,7 @@ import PhotoGallery, { type GalleryPhoto } from "@/components/books/PhotoGallery
 import { requireAdmin } from "@/lib/admin";
 import { formatDate, isBookId, todayInUK } from "@/lib/books";
 import { daysLeftText, isOpen } from "@/lib/closing";
+import { paidStatuses, type OrderStatus } from "@/lib/orders";
 import { printWarning } from "@/lib/photos";
 import { signedViewUrls } from "@/lib/photos-server";
 import { getAdminClient } from "@/lib/supabase/admin";
@@ -54,7 +61,7 @@ async function AdminBook({ id }: { id: string }) {
   const admin = getAdminClient();
   if (!admin) notFound();
 
-  const [{ data: book }, { data: overview }, { data: memories }, { data: photos }] = await Promise.all([
+  const [{ data: book }, { data: overview }, { data: memories }, { data: photos }, { data: orders }] = await Promise.all([
     admin
       .from("books")
       .select(
@@ -76,6 +83,12 @@ async function AdminBook({ id }: { id: string }) {
       .eq("book_id", id)
       .eq("uploaded", true)
       .order("position"),
+    admin
+      .from("orders")
+      .select("id, status, complimentary")
+      .eq("book_id", id)
+      .in("status", paidStatuses)
+      .returns<{ id: string; status: OrderStatus; complimentary: boolean | null }[]>(),
   ]);
   if (!book) notFound();
 
@@ -83,6 +96,7 @@ async function AdminBook({ id }: { id: string }) {
     (r) => r.book_id === id,
   );
   const allMemories = memories ?? [];
+  const bookOrders = orders ?? [];
   const allPhotos = photos ?? [];
   const count = (s: string) => allMemories.filter((m) => m.status === s).length;
 
@@ -202,6 +216,26 @@ async function AdminBook({ id }: { id: string }) {
       {book.cover_display_path && printWarning(book.cover_width ?? 0, book.cover_height ?? 0) && (
         <p className="photo-warning">{printWarning(book.cover_width ?? 0, book.cover_height ?? 0)}</p>
       )}
+
+      <section className={styles.panel} aria-labelledby="orders-heading">
+        <h2 id="orders-heading">Orders</h2>
+        <p>
+          {bookOrders.length === 0
+            ? "No paid or complimentary orders yet."
+            : `${bookOrders.length} ${bookOrders.length === 1 ? "order" : "orders"} (${bookOrders.filter((o) => o.complimentary).length} complimentary).`}{" "}
+          <Link href="/admin/orders">See all orders</Link>
+        </p>
+        <ComplimentaryOrderForm
+          action={adminCreateComplimentaryOrder.bind(null, book.id)}
+          defaultName={info?.organiser_name ?? ""}
+          notes={[
+            ...(bookOrders.length > 0
+              ? [`This book already has ${bookOrders.length} ${bookOrders.length === 1 ? "order" : "orders"}. Only continue if you mean to add another.`]
+              : []),
+            ...(open ? ["This book is still open to new memories. Contributors can keep adding them until it closes."] : []),
+          ]}
+        />
+      </section>
 
       <section className={styles.panel} aria-labelledby="layout-heading">
         <h2 id="layout-heading">Download for layout</h2>

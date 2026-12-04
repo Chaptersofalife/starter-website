@@ -7,73 +7,29 @@
 import { redirect } from "next/navigation";
 import { isBookId } from "@/lib/books";
 import { isOpen } from "@/lib/closing";
+import { checkOrderForm, type OrderFormState } from "@/lib/order-form";
 import {
   BOOK_PRICE_PENCE,
   DELIVERY_PENCE,
   EXTRA_COPY_PENCE,
-  MAX_EXTRA_COPIES,
   PRODUCT_DESCRIPTION,
   PRODUCT_NAME,
   UPGRADE_32_PAGES_PENCE,
-  normalisePostcode,
   orderTotalPence,
-  type DeliveryAddress,
 } from "@/lib/orders";
 import { requestOrigin } from "@/lib/request-origin";
 import { getStripe } from "@/lib/stripe";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
-export type CheckoutState = {
-  error?: string;
-  fieldErrors?: Partial<Record<keyof DeliveryAddress, string>>;
-  values?: DeliveryAddress & { extra_copies: string; pages: string };
-};
-
-const limits: Record<keyof DeliveryAddress, number> = {
-  delivery_name: 100,
-  address_line1: 120,
-  address_line2: 120,
-  town: 80,
-  county: 80,
-  postcode: 10,
-  phone: 30,
-};
+export type CheckoutState = OrderFormState;
 
 export async function startCheckout(bookId: string, _prev: CheckoutState, formData: FormData): Promise<CheckoutState> {
-  const get = (name: string) => String(formData.get(name) ?? "").trim();
-  const values = {
-    delivery_name: get("delivery_name"),
-    address_line1: get("address_line1"),
-    address_line2: get("address_line2"),
-    town: get("town"),
-    county: get("county"),
-    postcode: get("postcode"),
-    phone: get("phone"),
-    extra_copies: get("extra_copies"),
-    pages: get("pages"),
-  };
-
-  // Check the answers.
-  const fieldErrors: CheckoutState["fieldErrors"] = {};
-  if (!values.delivery_name) fieldErrors.delivery_name = "Please enter the name for delivery.";
-  if (!values.address_line1) fieldErrors.address_line1 = "Please enter the first line of the address.";
-  if (!values.town) fieldErrors.town = "Please enter the town or city.";
-  const postcode = normalisePostcode(values.postcode);
-  if (!values.postcode) fieldErrors.postcode = "Please enter the postcode.";
-  else if (!postcode) fieldErrors.postcode = "Please check the postcode. We can only deliver to UK addresses for now.";
-  if (values.phone && !/^[+()\d\s-]{7,30}$/.test(values.phone)) fieldErrors.phone = "Please check the phone number.";
-  for (const [key, max] of Object.entries(limits) as [keyof DeliveryAddress, number][]) {
-    if (!fieldErrors[key] && values[key].length > max) fieldErrors[key] = `Please keep this to ${max} characters or fewer.`;
-  }
-  const extraCopies = Number(values.extra_copies);
-  if (!Number.isInteger(extraCopies) || extraCopies < 0 || extraCopies > MAX_EXTRA_COPIES) {
-    return { values, error: `Please choose between 0 and ${MAX_EXTRA_COPIES} extra copies.` };
-  }
-  const pages: 24 | 32 = values.pages === "32" ? 32 : 24;
-  if (Object.keys(fieldErrors).length > 0) {
-    return { values, fieldErrors, error: "Please check the highlighted answers." };
-  }
+  // Check the answers (the same rules as the admin's complimentary orders).
+  const checked = checkOrderForm(formData);
+  if (!checked.ok) return checked.state;
+  const { values } = checked;
+  const { extraCopies, pages, address } = checked.order;
 
   // Check it's their book, and that it's closed (ready to order).
   if (!isBookId(bookId)) return { values, error: "We couldn't find this book." };
@@ -113,13 +69,7 @@ export async function startCheckout(bookId: string, _prev: CheckoutState, formDa
       page_count: pages,
       delivery_pence: DELIVERY_PENCE,
       currency: "gbp",
-      delivery_name: values.delivery_name,
-      address_line1: values.address_line1,
-      address_line2: values.address_line2 || null,
-      town: values.town,
-      county: values.county || null,
-      postcode,
-      phone: values.phone || null,
+      ...address,
     })
     .select("id")
     .single();

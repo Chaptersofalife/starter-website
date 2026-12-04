@@ -100,10 +100,13 @@ export async function markRefunded(charge: Stripe.Charge) {
     .eq("stripe_payment_intent_id", paymentIntent);
 }
 
-/** The organiser's confirmation and your "New order" email, sent once per order. */
-async function sendOrderEmails(orderId: string) {
+/**
+ * The organiser's confirmation and your "New order" email, sent once per order.
+ * For complimentary orders (which you create yourself) only the organiser is emailed.
+ */
+export async function sendOrderEmails(orderId: string): Promise<{ sent: boolean }> {
   const admin = getAdminClient();
-  if (!admin) return;
+  if (!admin) return { sent: false };
 
   // Claim the order first, so that if Stripe sends the same event twice at
   // once, the emails still only go out once.
@@ -114,7 +117,8 @@ async function sendOrderEmails(orderId: string) {
     .is("confirmation_emails_sent_at", null)
     .select("*");
   const order = claimed?.[0];
-  if (!order) return;
+  if (!order) return { sent: false };
+  const complimentary = Boolean(order.complimentary);
 
   const { data: profile } = order.organiser_id
     ? await admin.from("profiles").select("full_name").eq("id", order.organiser_id).maybeSingle()
@@ -133,6 +137,7 @@ async function sendOrderEmails(orderId: string) {
     delivery: formatPounds(order.delivery_pence ?? 0),
     styleName: book ? bookStyle(book.book_style).name : undefined,
     amount: formatPounds(order.amount_pence),
+    complimentary,
     address: addressLines(order),
     paidOn: formatDate((order.paid_at ?? new Date().toISOString()).slice(0, 10)),
   };
@@ -153,9 +158,10 @@ async function sendOrderEmails(orderId: string) {
 
   const result = await sendEmails([
     { to: order.organiser_email, ...confirmation, replyTo: contactEmail },
-    { to: contactEmail, ...forAdmin, replyTo: order.organiser_email },
+    ...(complimentary ? [] : [{ to: contactEmail, ...forAdmin, replyTo: order.organiser_email }]),
   ]);
   if (result.failed > 0) {
     console.error("Order emails failed for", orderId, result.error);
   }
+  return { sent: result.failed === 0 && result.sent > 0 };
 }
